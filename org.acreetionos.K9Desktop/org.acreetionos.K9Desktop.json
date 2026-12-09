@@ -32,8 +32,8 @@
                 {
                     "type": "git",
                     "url": "https://github.com/spivanatalie64/k9-desktop.git",
-                    "tag": "v153.8.0",
-                    "commit": "a3f98bd53702478580ff1d74eec58d02ce64a925"
+                    "tag": "v153.9.0",
+                    "commit": "8cec37fbe7451c0fd49ffb9d8991c7f79cb11250"
                 }
             ]
         }
