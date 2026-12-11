@@ -63,8 +63,8 @@
             "sources": [
                 {
                     "type": "git",
-                    "url": "https://gitlab.acreetionos.org/acreetionos-code/cinnamon-terminal.git",
-                    "commit": "ebe0a9ffd17f86f355f1ef63b86b7f57e55aa1a5"
+                    "url": "https://github.com/AcreetionOS-Code/cinnamon-terminal.git",
+                    "commit": "1eaad3a58551231b2924ce92ad29c00ca7e62bd6"
                 }
             ]
         }
