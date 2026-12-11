@@ -26,7 +26,7 @@
             "sources": [
                 {
                     "type": "git",
-                    "url": "https://gitlab.acreetionos.org/natalie/AcreetionMediaWriter.git",
+                    "url": "https://github.com/spivanatalie64/AcreetionMediaWriter.git",
                     "tag": "v5.3.1",
                     "commit": "ff85a2389455b3cfcdfe2b036663d952ce6eda51"
                 }

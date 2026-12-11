@@ -4,7 +4,7 @@
 
 **We accept AI-assisted submissions.** We do not police how code is written. If it builds, if it's free software — it belongs here.
 
-Website: **[https://flatfree.acreetionos.org](https://flatfree.acreetionos.org)** — also at **https://flatfree.pages.dev**
+Website: **[https://flatfree.acreetionos.org](https://flatfree.acreetionos.org)**
 
 ## Adding FlatFree to your system
 
@@ -17,7 +17,7 @@ Or manually:
 ```bash
 flatpak remote-add --if-not-exists flatfree https://flatfree.acreetionos.org/flatfree.flatpakrepo
 flatpak install flatfree org.acreetionos.MediaWriter
-flatpak install flatfree org.acreetionos.cinnamon.Terminal
+flatpak install flatfree org.acreetionos.K9Desktop
 ```
 
 ## Available Applications
@@ -25,7 +25,9 @@ flatpak install flatfree org.acreetionos.cinnamon.Terminal
 | App ID | Description |
 |--------|-------------|
 | [`org.acreetionos.MediaWriter`](./org.acreetionos.MediaWriter) | AcreetionOS Media Writer — Write OS images to USB drives |
-| [`org.acreetionos.cinnamon.Terminal`](./org.acreetionos.cinnamon.Terminal) | Cinnamon Terminal — GNOME Terminal fork for the Cinnamon Desktop |
+| [`org.acreetionos.K9Desktop`](./org.acreetionos.K9Desktop) | K9Desktop — mail client based on Mozilla Thunderbird LTS |
+
+Only the apps above are currently published — see `scripts/published-apps.txt` for the exact list CI builds.
 
 ## Why FlatFree?
 

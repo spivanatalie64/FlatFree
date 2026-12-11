@@ -1,0 +1,14 @@
+# Apps built and published by CI -- the single list consumed by
+# .github/workflows/deploy.yml, .github/workflows/ci.yml, and the site
+# search-index generator. Format: <app-id> <manifest-path>
+#
+# why an explicit list: the other manifest dirs in this repo are
+# auto-generated Flathub-mirror stubs (their only source is a .flatpak
+# bundle from dl.flathub.org), not buildable source manifests. Only the
+# apps below are in the published repo, and the site must not list the rest.
+#
+# cinnamon Terminal is deliberately absent: its pinned source commit
+# ebe0a9f only ever existed on the retired GitLab. Re-add it here once its
+# manifest points at a source commit that exists (GitHub).
+org.acreetionos.MediaWriter org.acreetionos.MediaWriter/org.acreetionos.MediaWriter.json
+org.acreetionos.K9Desktop org.acreetionos.K9Desktop/org.acreetionos.K9Desktop.json
