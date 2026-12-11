@@ -25,6 +25,7 @@ flatpak install flatfree org.acreetionos.K9Desktop
 | App ID | Description |
 |--------|-------------|
 | [`org.acreetionos.MediaWriter`](./org.acreetionos.MediaWriter) | AcreetionOS Media Writer — Write OS images to USB drives |
+| [`org.acreetionos.cinnamon.Terminal`](./org.acreetionos.cinnamon.Terminal) | Cinnamon Terminal — GNOME Terminal fork for the Cinnamon Desktop |
 | [`org.acreetionos.K9Desktop`](./org.acreetionos.K9Desktop) | K9Desktop — mail client based on Mozilla Thunderbird LTS |
 
 Only the apps above are currently published — see `scripts/published-apps.txt` for the exact list CI builds.

@@ -7,8 +7,9 @@
 # bundle from dl.flathub.org), not buildable source manifests. Only the
 # apps below are in the published repo, and the site must not list the rest.
 #
-# cinnamon Terminal is deliberately absent: its pinned source commit
-# ebe0a9f only ever existed on the retired GitLab. Re-add it here once its
-# manifest points at a source commit that exists (GitHub).
+# All three real source manifests are published. Cinnamon Terminal
+# rejoined after its source was repointed from the retired GitLab to
+# GitHub (AcreetionOS-Code/cinnamon-terminal) -- see its manifest.
 org.acreetionos.MediaWriter org.acreetionos.MediaWriter/org.acreetionos.MediaWriter.json
+org.acreetionos.cinnamon.Terminal org.acreetionos.cinnamon.Terminal/org.acreetionos.cinnamon.Terminal.json
 org.acreetionos.K9Desktop org.acreetionos.K9Desktop/org.acreetionos.K9Desktop.json
