@@ -57,9 +57,11 @@ jobs:
         run: |
           # why: fail fast if the secret and GPG_KEY_ID ever drift apart --
           # that mismatch is exactly the Jun 2026 breakage repeating itself.
+          # $GITHUB_ENV only reaches later steps, so this step's check must
+          # use the secret directly, not the env var it just wrote.
           echo "${{ secrets.GPG_PRIVATE_KEY }}" | base64 -d | gpg --batch --import
           echo "GPG_KEY_ID=${{ secrets.GPG_KEY_ID }}" >> "$GITHUB_ENV"
-          gpg --list-secret-keys "$GPG_KEY_ID"
+          gpg --list-keys --keyid-format long "${{ secrets.GPG_KEY_ID }}"
 
       - name: Add Flathub remote
         # why via the .flatpakrepo file, not the bare repo URL: the bare URL
