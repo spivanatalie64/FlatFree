@@ -47,9 +47,11 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.local/share/flatpak
-          key: ${{ runner.os }}-flatpak-${{ hashFiles('scripts/published-apps.txt', 'org.acreetionos.*/*.json') }}
+          # v2: v1 entries could hold a flatpak dir from a run whose
+          # remote-add failed (no GPG key imported); never restore those.
+          key: ${{ runner.os }}-flatpak-v2-${{ hashFiles('scripts/published-apps.txt', 'org.acreetionos.*/*.json') }}
           restore-keys: |
-            ${{ runner.os }}-flatpak-
+            ${{ runner.os }}-flatpak-v2-
 
       - name: Import GPG signing key
         run: |
@@ -60,7 +62,10 @@ jobs:
           gpg --list-secret-keys "$GPG_KEY_ID"
 
       - name: Add Flathub remote
-        run: flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/
+        # why via the .flatpakrepo file, not the bare repo URL: the bare URL
+        # imports no GPG key, so flatpak cannot verify Flathub's summary
+        # ("public key not found") and every later step fails.
+        run: flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 
       - name: Build and sign apps
         run: |
