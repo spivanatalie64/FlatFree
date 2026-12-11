@@ -1,11 +1,39 @@
-name: Deploy
+name: Publish
 
+# why: replaces the old Deploy workflow, which never built any app -- it only
+# re-signed the git-committed docs/repo (with `|| true` hiding failures) and
+# deployed to Cloudflare Pages/Vercel. App commits built locally with a
+# different key than the distributed one is how the repo ended up with a
+# summary no client can verify. This pipeline builds every published app
+# from source, signs app+appstream+summary with the one distributed key,
+# verifies the result as a client would, then publishes to ssh-us.
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# why: concurrent runs publishing to the same live directory would race.
+concurrency:
+  group: flatfree-publish
+  cancel-in-progress: false
+
+env:
+  US_HOST: us.iso.acreetionos.org
+  US_PORT: "2400"
+  US_USER: flatfree
+  US_DIR: /var/www/flatfree.acreetionos.org/site
+  # why: pin instead of trust-on-first-use from the runner; if ssh-us ever
+  # rotates its host key this fails loudly rather than trusting blindly.
+  US_HOST_FINGERPRINT: SHA256:ICkO5tmVNsTJADbUuMP6KMO7bd4+zlPC2mtKCqCpW4E
+  # why: the origin check below uses --resolve so it works before (and
+  # independent of) the DNS flip; update this if ssh-us ever moves address.
+  US_IP: 66.94.120.164
 
 jobs:
-  deploy:
+  publish:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -13,57 +41,114 @@ jobs:
       - name: Install flatpak toolchain
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq flatpak ostree
+          sudo apt-get install -y -qq flatpak flatpak-builder ostree gnupg rsync openssh-client
+
+      - name: Cache Flathub runtimes/SDKs
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/flatpak
+          # v2: v1 entries could hold a flatpak dir from a run whose
+          # remote-add failed (no GPG key imported); never restore those.
+          key: ${{ runner.os }}-flatpak-v2-${{ hashFiles('scripts/published-apps.txt', 'org.acreetionos.*/*.json') }}
+          restore-keys: |
+            ${{ runner.os }}-flatpak-v2-
 
       - name: Import GPG signing key
         run: |
+          # why: fail fast if the secret and GPG_KEY_ID ever drift apart --
+          # that mismatch is exactly the Jun 2026 breakage repeating itself.
           echo "${{ secrets.GPG_PRIVATE_KEY }}" | base64 -d | gpg --batch --import
           echo "GPG_KEY_ID=${{ secrets.GPG_KEY_ID }}" >> "$GITHUB_ENV"
+          gpg --list-secret-keys "$GPG_KEY_ID"
 
-      - name: Generate search index
-        run: node scripts/generate-index.js
+      - name: Add Flathub remote
+        # why via the .flatpakrepo file, not the bare repo URL: the bare URL
+        # imports no GPG key, so flatpak cannot verify Flathub's summary
+        # ("public key not found") and every later step fails.
+        run: flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 
-      - name: Sign repository and update appstream
+      - name: Build and sign apps
         run: |
+          # why: scripts/published-apps.txt is the single list of what gets
+          # published (see that file for why cinnamon Terminal and the
+          # Flathub-mirror stubs are not in it).
+          mkdir -p staging-repo
+          while read -r app_id manifest <&3; do
+            case "$app_id" in ''|'#'*) continue ;; esac
+            echo "== building $app_id from $manifest"
+            flatpak-builder --user --force-clean \
+              --repo="$GITHUB_WORKSPACE/staging-repo" \
+              --gpg-sign="$GPG_KEY_ID" \
+              --install-deps-from=flathub \
+              "build/$app_id" "$manifest" </dev/null
+          done 3< scripts/published-apps.txt
+
+      - name: Update repo (appstream, deltas, signed summary)
+        run: |
+          # why: no `|| true` -- build-update-repo is what creates and signs
+          # the summary. Hiding its failures is how clients ended up with a
+          # summary signed by a key nobody has been given.
           flatpak build-update-repo \
-            --gpg-sign="${{ env.GPG_KEY_ID }}" \
+            --gpg-sign="$GPG_KEY_ID" \
             --generate-static-deltas \
-            --prune \
-            docs/repo || true
+            staging-repo
 
-      - name: Export public GPG key and update flatpakrepo
+      - name: Assemble publish dir
         run: |
-          echo "Exporting public GPG key for the .flatpakrepo file..."
-          gpg --export --armor "${{ env.GPG_KEY_ID }}" > /tmp/flatfree-public.gpg
-          # Convert to base64 one-liner for GPGKey field
-          GPG_B64=$(base64 -w0 /tmp/flatfree-public.gpg)
-          # Update the flatfree.flatpakrepo with the correct public key
-          awk -v key="$GPG_B64" '
-            /^GPGKey=/ { print "GPGKey=" key; next }
-            { print }
-          ' docs/flatfree.flatpakrepo > /tmp/flatfree.flatpakrepo.new
-          mv /tmp/flatfree.flatpakrepo.new docs/flatfree.flatpakrepo
-          echo "Updated flatfree.flatpakrepo with current signing key"
-          # Also save as standalone .gpg file for manual imports
-          cp /tmp/flatfree-public.gpg docs/flatfree.gpg
-          echo "Exported docs/flatfree.gpg"
+          node scripts/generate-index.js
+          mkdir -p publish
+          cp -a docs/. publish/
+          # why: /repo is built fresh above; the old git-committed docs/repo
+          # (when present) is stale objects, never the published repo.
+          rm -rf publish/repo
+          mkdir -p publish/repo
+          cp -a staging-repo/. publish/repo/
+          # why: the .flatpakrepo GPGKey is regenerated from the actual
+          # signing key on every run, so the distributed public key can
+          # never silently diverge from the key that signed the repo.
+          gpg --export --armor "$GPG_KEY_ID" > publish/flatfree.gpg
+          GPG_B64=$(base64 -w0 publish/flatfree.gpg)
+          awk -v key="$GPG_B64" '/^GPGKey=/ { print "GPGKey=" key; next } { print }' \
+            publish/flatfree.flatpakrepo > publish/flatfree.flatpakrepo.new
+          mv publish/flatfree.flatpakrepo.new publish/flatfree.flatpakrepo
 
-      - name: Commit and push signed repo (automate GPG sync for Vercel)
+      - name: Verify as a client before publishing
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add docs/repo docs/flatfree.flatpakrepo docs/flatfree.gpg docs/search.json || true
-          if git diff --cached --quiet; then
-            echo "No changes to commit"
-          else
-            git commit -m "chore: auto-update signed repo and GPG key [skip ci]"
-            git push origin HEAD:main
-          fi
+          # why: this is the regression test for the Jun 2026 breakage -- a
+          # throwaway flatpak installation must be able to trust the summary,
+          # resolve appstream2, and read every published app's metadata using
+          # only the distributed public key. If this fails, nothing publishes.
+          VERIFY_HOME="$RUNNER_TEMP/verify-home"
+          mkdir -p "$VERIFY_HOME"
+          HOME="$VERIFY_HOME" flatpak --user remote-add --if-not-exists \
+            --gpg-import="$GITHUB_WORKSPACE/publish/flatfree.gpg" \
+            flatfree "file://$GITHUB_WORKSPACE/publish/repo"
+          HOME="$VERIFY_HOME" flatpak --user remote-ls --columns=application flatfree
+          while read -r app_id manifest <&3; do
+            case "$app_id" in ''|'#'*) continue ;; esac
+            HOME="$VERIFY_HOME" flatpak --user remote-ls --columns=application flatfree </dev/null | grep -Fxq "$app_id" || { echo "missing published app: $app_id"; exit 1; }
+            HOME="$VERIFY_HOME" flatpak --user remote-info flatfree "$app_id" </dev/null >/dev/null
+          done 3< scripts/published-apps.txt
+          HOME="$VERIFY_HOME" flatpak --user update --appstream -y </dev/null
 
-      - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: 6a46b418508c26278ae2d3373f41da81
-          command: pages deploy docs --project-name flatfree --branch main
+      - name: Publish to ssh-us
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "${{ secrets.FLATFREE_DEPLOY_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -p "$US_PORT" -t ed25519 "$US_HOST" > ~/.ssh/known_hosts 2>/dev/null
+          actual_fp=$(ssh-keygen -lf ~/.ssh/known_hosts | awk '{print $2}')
+          [ "$actual_fp" = "$US_HOST_FINGERPRINT" ] || { echo "ssh-us host key mismatch: $actual_fp"; exit 1; }
+          rsync -az --delete \
+            -e "ssh -p $US_PORT -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes" \
+            publish/ "$US_USER@$US_HOST:$US_DIR/"
 
+      - name: Check published origin
+        run: |
+          # why: --resolve talks to ssh-us directly, so this proves the
+          # publish landed and serves correctly regardless of DNS state.
+          for p in /repo/summary /repo/summary.idx /flatfree.flatpakrepo /flatfree.gpg /install.sh /index.html; do
+            curl -fsS --resolve "flatfree.acreetionos.org:443:$US_IP" "https://flatfree.acreetionos.org$p" -o /dev/null
+            echo "ok $p"
+          done
+          curl -fsS --resolve "flatfree.acreetionos.org:443:$US_IP" https://flatfree.acreetionos.org/flatfree.flatpakrepo | grep -q '^GPGKey='

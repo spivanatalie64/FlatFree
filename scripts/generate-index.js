@@ -10,6 +10,17 @@ const index = [];
 // Skip non-app directories
 const SKIP = new Set(['docs', 'scripts', '.git', '.github']);
 
+// why: only apps CI actually builds and publishes (scripts/published-apps.txt)
+// may be listed on the site. The app.* dirs are auto-generated Flathub-mirror
+// stubs that are not in the published repo; indexing them advertised apps
+// visitors could not install.
+const PUBLISHED = new Set(
+  fs.readFileSync(path.join(ROOT, 'scripts/published-apps.txt'), 'utf-8')
+    .split('\n')
+    .map(l => l.split(/\s+/)[0])
+    .filter(l => l && !l.startsWith('#'))
+);
+
 // Walk all top-level directories looking for flatpak manifests
 for (const entry of fs.readdirSync(ROOT)) {
   const dir = path.join(ROOT, entry);
@@ -22,6 +33,7 @@ for (const entry of fs.readdirSync(ROOT)) {
     try {
       const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
       const appId = manifest['id'] || entry;
+      if (!PUBLISHED.has(appId)) continue;
       const moduleName = manifest.modules?.[0]?.name || appId.split('.').pop();
       const cleanName = moduleName.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_]/g, ' ');
       const desc = manifest['description'] || `${cleanName} — ${manifest.runtime || 'cross-platform'} app`;

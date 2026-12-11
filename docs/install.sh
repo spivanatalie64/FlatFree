@@ -1,7 +1,6 @@
 #!/bin/sh
 # FlatFree auto-installer - adds the FlatFree Flatpak repo and handles GPG
 # Usage: curl -fsSL https://flatfree.acreetionos.org/install.sh | bash
-#     or: curl -fsSL https://flatfree.pages.dev/install.sh | bash
 set -e
 REPO_URL="https://flatfree.acreetionos.org"
 if [ -n "${FLATFREE_URL:-}" ]; then REPO_URL="$FLATFREE_URL"; fi
@@ -36,19 +35,15 @@ fi
 # Try 1: standard flatpakrepo (quiet, handles key rotation)
 if flatpak remote-add --if-not-exists flatfree "$TMP_REPO" >/tmp/flatfree-add.log 2>&1; then
   echo "==> Remote added"
+elif [ -f "$TMP_GPG" ] && flatpak remote-add --if-not-exists --gpg-import="$TMP_GPG" flatfree "$REPO_URL/repo" >/tmp/flatfree-add.log 2>&1; then
+  echo "==> Remote added (with GPG key import)"
 else
-  # If flatpakrepo failed, try manual GPG import (also quiet)
-  if [ -f "$TMP_GPG" ] && flatpak remote-add --if-not-exists --gpg-import="$TMP_GPG" flatfree "$REPO_URL/repo" >/tmp/flatfree-add.log 2>&1; then
-    echo "==> Remote added (with GPG key import)"
-  else
-    echo "==> Adding without GPG verification (server key sync pending)..."
-    flatpak remote-add --if-not-exists --no-gpg-verify flatfree "$REPO_URL/repo" >/dev/null 2>&1 || true
-    # Try to import GPG for future verification
-    if [ -f "$TMP_GPG" ]; then
-      flatpak remote-modify --gpg-import="$TMP_GPG" flatfree 2>/dev/null || true
-    fi
-    echo "==> Remote added (verification will be fixed on next server update)"
-  fi
+  # why no unverified fallback: adding the remote with --no-gpg-verify when
+  # verification fails bypasses the one check that protects users. Fail
+  # loud with the flatpak log instead.
+  echo "error: failed to add FlatFree remote with GPG verification:" >&2
+  cat /tmp/flatfree-add.log >&2 || true
+  exit 1
 fi
 # Verify and auto-update appstream (quiet)
 echo "==> Updating appstream..."
